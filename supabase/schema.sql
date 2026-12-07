@@ -217,8 +217,14 @@ create policy "Create own comments" on public.comments for insert to authenticat
 drop policy if exists "Delete own comments" on public.comments;
 create policy "Delete own comments" on public.comments for delete to authenticated using (author_id = auth.uid());
 
+create or replace function public.is_community_member(target_community uuid, member uuid default auth.uid())
+returns boolean language sql stable security definer set search_path = public as $
+  select exists (select 1 from public.community_members cm
+    where cm.community_id = target_community and cm.user_id = member);
+$;
+
 drop policy if exists "Read public communities" on public.communities;
-create policy "Read public communities" on public.communities for select to authenticated using (not is_private or owner_id = auth.uid() or exists (select 1 from public.community_members cm where cm.community_id = id and cm.user_id = auth.uid()));
+create policy "Read public communities" on public.communities for select to authenticated using (not is_private or owner_id = auth.uid() or public.is_community_member(id));
 drop policy if exists "Create communities" on public.communities;
 create policy "Create communities" on public.communities for insert to authenticated with check (owner_id = auth.uid());
 drop policy if exists "Update owned communities" on public.communities;
