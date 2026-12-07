@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from "react";
+import Link from "next/link";
 import { Home, Compass, MessageCircle, Users, Bell, Wallet, Bookmark, UserRound, Search, Image as ImageIcon, Video, Smile, Heart, MessageSquare, Share2, MoreHorizontal, Plus, Sun, Moon, Menu, X, Settings, Hash } from "lucide-react";
 
 type Post = { id: number; name: string; handle: string; time: string; text: string; likes: number; comments: number };
@@ -43,7 +44,7 @@ export default function HomePage() {
         <div className="top-actions">
           <button className="icon-button" aria-label="Toggle theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun/> : <Moon/>}</button>
           <button className="icon-button" aria-label="Notifications" onClick={() => setActive("Notifications")}><Bell/></button>
-          <button className="avatar" aria-label="Your profile" onClick={() => setActive("Profile")}>Y</button>
+          <Link className="auth-top-link" href="/login">Sign in</Link><Link className="auth-top-button" href="/signup">Join ChiChat</Link><button className="avatar" aria-label="Your profile" onClick={() => setActive("Profile")}>Y</button>
         </div>
       </header>
 
