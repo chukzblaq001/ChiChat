@@ -285,3 +285,46 @@ create policy "Read chat attachments" on storage.objects for select to authentic
   select 1 from public.conversation_members cm
   where cm.user_id = auth.uid() and cm.conversation_id::text = (storage.foldername(name))[2]
 ));
+
+-- Automatically make the creator the first community owner-member.
+create or replace function public.add_community_owner()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.community_members (community_id, user_id, role)
+  values (new.id, new.owner_id, 'owner')
+  on conflict (community_id, user_id) do nothing;
+  return new;
+end;
+$$;
+drop trigger if exists community_owner_membership on public.communities;
+create trigger community_owner_membership after insert on public.communities
+for each row execute procedure public.add_community_owner();
+
+-- Secure conversation creation: a user can only create a conversation including themselves.
+create or replace function public.create_conversation(participant_ids uuid[], group_title text default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  new_id uuid;
+  all_participants uuid[];
+  participant_count integer;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  select array_agg(distinct participant) into all_participants
+  from unnest(coalesce(participant_ids, '{}'::uuid[]) || array[auth.uid()]) as participant;
+  participant_count := coalesce(cardinality(all_participants), 0);
+  if participant_count < 2 or participant_count > 100 then
+    raise exception 'A conversation must have between 2 and 100 participants';
+  end if;
+  if exists (select 1 from unnest(all_participants) p left join public.profiles pr on pr.id = p where pr.id is null) then
+    raise exception 'One or more participants do not exist';
+  end if;
+  insert into public.conversations (is_group, title, created_by)
+  values (participant_count > 2, nullif(trim(group_title), ''), auth.uid())
+  returning id into new_id;
+  insert into public.conversation_members (conversation_id, user_id)
+  select new_id, unnest(all_participants);
+  return new_id;
+end;
+$$;
+revoke all on function public.create_conversation(uuid[], text) from public;
+grant execute on function public.create_conversation(uuid[], text) to authenticated;
